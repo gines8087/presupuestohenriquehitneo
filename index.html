@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Presupuestos Pro</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --dark: #1e293b;
+            --light: #f8fafc;
+            --border: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--light);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        /* Panel de Edición (Izquierda) */
+        .editor-panel {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            height: fit-content;
+        }
+
+        h2 { color: var(--dark); font-size: 1.2rem; margin-bottom: 20px; }
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: #64748b; }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.3s;
+        }
+
+        .btn-add { background-color: var(--primary); color: white; margin-top: 10px; }
+        .btn-add:hover { background-color: #1d4ed8; }
+        
+        .btn-print { background-color: #10b981; color: white; margin-top: 20px; }
+        .btn-print:hover { background-color: #059669; }
+
+        /* Vista Previa (Derecha) */
+        .preview-panel {
+            background: white;
+            padding: 50px;
+            border-radius: 4px;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+            min-height: 842px; /* Proporción A4 aprox */
+        }
+
+        .header-doc { display: flex; justify-content: space-between; border-bottom: 2px solid var(--primary); padding-bottom: 20px; margin-bottom: 30px; }
+        .title-doc { font-size: 2rem; font-weight: bold; color: var(--primary); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th { background: var(--light); text-align: left; padding: 12px; border-bottom: 2px solid var(--border); }
+        td { padding: 12px; border-bottom: 1px solid var(--border); }
+
+        .total-section { text-align: right; margin-top: 30px; font-size: 1.2rem; }
+        .total-amount { font-weight: bold; color: var(--primary); font-size: 1.5rem; }
+
+        /* REGLAS DE IMPRESIÓN */
+        @media print {
+            body { background: white; padding: 0; }
+            .editor-panel { display: none; }
+            .preview-panel { box-shadow: none; width: 100%; padding: 0; }
+            .container { display: block; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <aside class="editor-panel">
+        <h2>Datos del Cliente</h2>
+        <div class="input-group">
+            <label>Nombre / Empresa</label>
+            <input type="text" id="in-cliente" placeholder="Ej: Agropecuaria El Llano" oninput="updateUI()">
+        </div>
+        <div class="input-group">
+            <label>ID / RIF</label>
+            <input type="text" id="in-rif" placeholder="Ej: J-12345678" oninput="updateUI()">
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border); margin: 25px 0;">
+
+        <h2>Agregar Servicio</h2>
+        <div class="input-group">
+            <label>Descripción</label>
+            <input type="text" id="in-desc" placeholder="Ej: Consultoría Técnica">
+        </div>
+        <div class="input-group">
+            <label>Monto ($)</label>
+            <input type="number" id="in-monto" placeholder="0.00">
+        </div>
+        <button class="btn-add" onclick="addItem()">Agregar Item</button>
+
+        <button class="btn-print" onclick="window.print()">Descargar PDF / Imprimir</button>
+    </aside>
+
+    <main class="preview-panel" id="print-area">
+        <div class="header-doc">
+            <div>
+                <div class="title-doc">PRESUPUESTO</div>
+                <p>Fecha: <span id="fecha-actual"></span></p>
+            </div>
+            <div style="text-align: right;">
+                <h3 id="out-cliente">Nombre del Cliente</h3>
+                <p id="out-rif">RIF: -</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Descripción del Servicio</th>
+                    <th style="text-align: right;">Total</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-cuerpo">
+                </tbody>
+        </table>
+
+        <div class="total-section">
+            <p>Monto Total a Pagar:</p>
+            <div class="total-amount" id="monto-final">$0.00</div>
+        </div>
+    </main>
+</div>
+
+<script>
+    let items = [];
+
+    // Colocar fecha actual
+    document.getElementById('fecha-actual').innerText = new Date().toLocaleDateString();
+
+    function updateUI() {
+        document.getElementById('out-cliente').innerText = document.getElementById('in-cliente').value || "Nombre del Cliente";
+        document.getElementById('out-rif').innerText = "RIF: " + (document.getElementById('in-rif').value || "-");
+    }
+
+    function addItem() {
+        const desc = document.getElementById('in-desc').value;
+        const monto = parseFloat(document.getElementById('in-monto').value);
+
+        if (desc && !isNaN(monto)) {
+            items.push({ desc, monto });
+            renderTable();
+            // Limpiar campos
+            document.getElementById('in-desc').value = '';
+            document.getElementById('in-monto').value = '';
+        } else {
+            alert("Por favor, completa la descripción y el monto.");
+        }
+    }
+
+    function renderTable() {
+        const cuerpo = document.getElementById('tabla-cuerpo');
+        let totalAcumulado = 0;
+        cuerpo.innerHTML = '';
+
+        items.forEach((item) => {
+            totalAcumulado += item.monto;
+            cuerpo.innerHTML += `
+                <tr>
+                    <td>${item.desc}</td>
+                    <td style="text-align: right;">$${item.monto.toFixed(2)}</td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('monto-final').innerText = `$${totalAcumulado.toFixed(2)}`;
+    }
+</script>
+
+</body>
+</html>
